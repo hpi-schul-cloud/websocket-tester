@@ -9,18 +9,29 @@ jobs:
   build-and-lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Download source for this commit
+        env:
+          COMMIT_SHA: ${{ github.sha }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          mkdir source
+          curl --fail --location --retry 3 \
+            "https://codeload.github.com/${REPOSITORY}/tar.gz/${COMMIT_SHA}" \
+            --output /tmp/source.tar.gz
+          tar -xzf /tmp/source.tar.gz --strip-components=1 -C source
       - uses: actions/setup-go@v5
         with:
           go-version: '1.23.x'
           cache: false
       - run: go mod tidy
+        working-directory: source
       - run: go build ./...
+        working-directory: source
       - uses: docker/setup-buildx-action@v3
       - uses: docker/build-push-action@v6
         with:
-          context: .
+          context: ./source
           push: false
           tags: connection-tester:validation
       - uses: azure/setup-helm@v4
-      - run: helm lint charts/connection-tester && helm template smoke charts/connection-tester >/dev/null
+      - run: helm lint source/charts/connection-tester && helm template smoke source/charts/connection-tester >/dev/null

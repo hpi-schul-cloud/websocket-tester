@@ -43,7 +43,7 @@ Open <http://localhost:8080> and use `ws://localhost:8080/test-target/ws` plus `
 The validation workflow builds the application image and lints/renders the local chart. Pushing a tag like `v0.1.0` publishes the image to `ghcr.io/hpi-schul-cloud/websocket-tester:v0.1.0` and updates the `latest` tag. The chart itself is installed from this checkout; no chart repository or Pages setup is required.
 
 ```sh
-git clone https://github.com/hpi-schul-cloud/websocket-tester.git
+git clone git@github.com:hpi-schul-cloud/websocket-tester.git
 cd websocket-tester
 helm upgrade --install connection-tester ./charts/connection-tester \
   --namespace connection-tester --create-namespace \
