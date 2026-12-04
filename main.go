@@ -113,8 +113,23 @@ func testTargetWebSocket(w http.ResponseWriter, r *http.Request) {
 	}
 	defer conn.Close()
 	for {
-		if _, _, err = conn.ReadMessage(); err != nil {
+		messageType, payload, readErr := conn.ReadMessage()
+		if readErr != nil {
 			return
+		}
+		if messageType != websocket.TextMessage {
+			continue
+		}
+		var message struct {
+			Type        string `json:"type"`
+			RunID       string `json:"run_id"`
+			Attempt     int    `json:"attempt"`
+			HeartbeatID int    `json:"heartbeat_id"`
+		}
+		if json.Unmarshal(payload, &message) == nil && message.Type == "ping" {
+			if err = conn.WriteJSON(map[string]any{"type": "pong", "run_id": message.RunID, "attempt": message.Attempt, "heartbeat_id": message.HeartbeatID}); err != nil {
+				return
+			}
 		}
 	}
 }
@@ -264,6 +279,7 @@ func apiClientEvents(w http.ResponseWriter, r *http.Request) {
 	allowedTypes := map[string]bool{
 		"run_started": true, "websocket_attempt_started": true, "websocket_open": true,
 		"websocket_attempt_failed": true, "websocket_closed": true,
+		"websocket_heartbeat_sent": true, "websocket_heartbeat_received": true,
 		"http_attempt_started": true, "http_attempt_completed": true,
 		"run_stopping": true, "run_stopped": true,
 	}
@@ -538,7 +554,7 @@ func (rr *run) stop() { rr.cancel(); rr.update("stop_requested", 0, "", "request
 
 const page = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connection Tester</title><style>
 :root{font:15px system-ui;color:#17212b;background:#f3f6f8}body{max-width:1080px;margin:32px auto;padding:0 18px}h1{margin-bottom:4px}p{color:#596a77}.card{background:white;border:1px solid #dce4e8;border-radius:12px;padding:20px;margin:16px 0;box-shadow:0 2px 8px #11223309}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}label{display:block;font-weight:600}input,select{box-sizing:border-box;width:100%;margin-top:5px;padding:10px;border:1px solid #bdc9d0;border-radius:7px}button{padding:10px 18px;border:0;border-radius:7px;background:#126b62;color:white;font-weight:700;cursor:pointer;margin:12px 8px 0 0}button.secondary{background:#465565}button:disabled{opacity:.5}.stats{display:flex;flex-wrap:wrap;gap:12px}.stat{background:#f4f8f8;padding:12px 16px;border-radius:8px;min-width:105px}.stat b{display:block;font-size:23px}canvas{display:block;width:100%;height:300px;border:1px solid #e0e7e9;border-radius:8px;background:#fff}.chart-caption{margin:-8px 0 14px;font-size:13px}.chart-meta{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 10px;font-size:13px;color:#51616d}.legend{display:flex;gap:18px;flex-wrap:wrap}.legend-item{display:inline-flex;align-items:center;gap:7px}.legend-line{display:inline-block;width:20px;height:3px;border-radius:2px;background:#08796c}.legend-limit{display:inline-block;width:20px;border-top:2px dashed #e39b34}#chart-readout{font-weight:650;color:#243640}#events{height:220px;overflow:auto;background:#111b24;color:#c8e5d7;padding:12px;border-radius:8px;font:12px ui-monospace,monospace;white-space:pre-wrap}#runid{font-family:monospace;overflow-wrap:anywhere}.hint{font-size:13px}@media(max-width:680px){.grid{grid-template-columns:1fr}}
-</style></head><body><h1>WebSocket and HTTP connection tester</h1><p>WebSocket and HTTP checks run from this browser and are recorded in the backend logs. Cross-origin HTTP targets must allow CORS. Use only targets you are authorized to test.</p><section class="card"><div class="grid"><label>WebSocket target URL<input id="ws"></label><label>Maximum open connections<input id="max" type="number" min="1" max="500" value="5"></label><label>Delay between WebSocket attempts (ms)<input id="delay" type="number" min="100" value="1000"></label><label>HTTP check URL<input id="http"></label><label>HTTP check mode<select id="mode"><option value="after_each">After each WebSocket attempt</option><option value="interval">Independent interval</option></select></label><label>HTTP interval (ms)<input id="interval" type="number" min="100" value="2000"></label></div><button id="start">Start run</button><button id="stop" class="secondary" disabled>Stop</button><button id="reset" class="secondary">Reset display</button><p class="hint">Run ID: <span id="runid">—</span> <button class="secondary" id="copy" style="margin:0 0 0 8px;padding:5px 10px">Copy</button></p></section><section class="card"><div class="stats"><div class="stat">Open<b id="open">0</b></div><div class="stat">Connecting<b id="connecting">0</b></div><div class="stat">Closed<b id="closed">0</b></div><div class="stat">Failed<b id="failed">0</b></div><div class="stat">HTTP attempts<b id="ha">0</b></div><div class="stat">HTTP success / failed<b id="hs">0 / 0</b></div><div class="stat">Latest HTTP<b id="latest">—</b></div></div></section><section class="card"><h2>Open WebSocket connections</h2><p class="chart-caption">Connection count over the last 60 seconds. The dashed guide marks your configured maximum.</p><div class="chart-meta"><div class="legend"><span class="legend-item"><i class="legend-line"></i>Open connections</span><span class="legend-item"><i class="legend-limit"></i>Configured maximum</span></div><span id="chart-readout">0 / 5 open · waiting for run</span></div><canvas id="graph" width="1000" height="300" role="img" aria-label="Time series of open WebSocket connections over the last 60 seconds"></canvas></section><section class="card"><h2>Run events</h2><div id="events"></div></section><script>
+</style></head><body><h1>WebSocket and HTTP connection tester</h1><p>WebSocket and HTTP checks run from this browser and are recorded in the backend logs. Heartbeats send JSON ping messages; the target must reply with a matching pong. Cross-origin HTTP targets must allow CORS. Use only targets you are authorized to test.</p><section class="card"><div class="grid"><label>WebSocket target URL<input id="ws"></label><label>Maximum open connections<input id="max" type="number" min="1" max="500" value="5"></label><label>Delay between WebSocket attempts (ms)<input id="delay" type="number" min="100" value="1000"></label><label>Heartbeat interval (seconds; 0 disables)<input id="heartbeat" type="number" min="0" max="300" value="25"></label><label>HTTP check URL<input id="http"></label><label>HTTP check mode<select id="mode"><option value="after_each">After each WebSocket attempt</option><option value="interval">Independent interval</option></select></label><label>HTTP interval (ms)<input id="interval" type="number" min="100" value="2000"></label></div><button id="start">Start run</button><button id="stop" class="secondary" disabled>Stop</button><button id="reset" class="secondary">Reset display</button><p class="hint">Run ID: <span id="runid">—</span> <button class="secondary" id="copy" style="margin:0 0 0 8px;padding:5px 10px">Copy</button></p></section><section class="card"><div class="stats"><div class="stat">Open<b id="open">0</b></div><div class="stat">Connecting<b id="connecting">0</b></div><div class="stat">Closed<b id="closed">0</b></div><div class="stat">Failed<b id="failed">0</b></div><div class="stat">HTTP attempts<b id="ha">0</b></div><div class="stat">HTTP success / failed<b id="hs">0 / 0</b></div><div class="stat">Latest HTTP<b id="latest">—</b></div></div></section><section class="card"><h2>Open WebSocket connections</h2><p class="chart-caption">Connection count over the last 60 seconds. The dashed guide marks your configured maximum.</p><div class="chart-meta"><div class="legend"><span class="legend-item"><i class="legend-line"></i>Open connections</span><span class="legend-item"><i class="legend-limit"></i>Configured maximum</span></div><span id="chart-readout">0 / 5 open · waiting for run</span></div><canvas id="graph" width="1000" height="300" role="img" aria-label="Time series of open WebSocket connections over the last 60 seconds"></canvas></section><section class="card"><h2>Run events</h2><div id="events"></div></section><script>
 const $ = id => document.getElementById(id);
 $('ws').value = (location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host + '/test-target/ws';
 $('http').value = location.origin + '/test-target/health';
@@ -575,13 +591,28 @@ function openSocket() {
     if ($('mode').value === 'after_each') checkHTTP(attempt);
     failedCount++; publish('websocket_attempt_failed',attempt,'websocket','failed',performance.now()-started,0,err.message); return;
   }
-  const record={ws,opened:false,closed:false,started}; sockets.set(attempt,record);
+  const record={ws,opened:false,closed:false,started,heartbeatTimer:null,heartbeatSeq:0,pendingHeartbeats:new Map()}; sockets.set(attempt,record);
   publish('websocket_attempt_started',attempt,'websocket','connecting');
   if ($('mode').value === 'after_each') checkHTTP(attempt);
-  ws.onopen=()=>{ if(record.closed) return; record.opened=true; publish('websocket_open',attempt,'websocket','open',performance.now()-started,101); };
+  ws.onopen=()=>{
+    if(record.closed) return; record.opened=true; publish('websocket_open',attempt,'websocket','open',performance.now()-started,101);
+    const intervalSeconds=+$('heartbeat').value;
+    if(intervalSeconds>0) record.heartbeatTimer=setInterval(()=>{
+      if(record.closed || ws.readyState!==WebSocket.OPEN) return;
+      const heartbeatId=++record.heartbeatSeq, sentAt=performance.now(); record.pendingHeartbeats.set(heartbeatId,sentAt);
+      try { ws.send(JSON.stringify({type:'ping',run_id:latestId,attempt,heartbeat_id:heartbeatId})); publish('websocket_heartbeat_sent',attempt,'websocket','ping'); }
+      catch(err) { record.pendingHeartbeats.delete(heartbeatId); publish('websocket_heartbeat_sent',attempt,'websocket','send_failed',0,0,err.message); }
+    },intervalSeconds*1000);
+  };
+  ws.onmessage=ev=>{
+    let message; try { message=JSON.parse(ev.data); } catch { return; }
+    if(message.type!=='pong' || message.run_id!==latestId || message.attempt!==attempt) return;
+    const sentAt=record.pendingHeartbeats.get(message.heartbeat_id); if(sentAt===undefined) return;
+    record.pendingHeartbeats.delete(message.heartbeat_id); publish('websocket_heartbeat_received',attempt,'websocket','pong',performance.now()-sentAt);
+  };
   ws.onerror=()=>{};
   ws.onclose=ev=>{
-    if(record.closed) return; record.closed=true; sockets.delete(attempt);
+    if(record.closed) return; record.closed=true; clearInterval(record.heartbeatTimer); sockets.delete(attempt);
     if(record.opened) { closedCount++; publish('websocket_closed',attempt,'websocket','closed',performance.now()-started,0,ev.reason || 'close code '+ev.code); }
     else { failedCount++; publish('websocket_attempt_failed',attempt,'websocket','failed',performance.now()-started,0,ev.reason || 'close code '+ev.code); }
     finishIfStopped();
@@ -612,7 +643,7 @@ $('start').onclick=()=>{
 $('stop').onclick=()=>{
   if(!active) return; active=false; clearInterval(attemptTimer); clearInterval(httpTimer); attemptTimer=null; httpTimer=null;
   publish('run_stopping',0,'','stopping');
-  for(const record of sockets.values()) { try { record.ws.close(1000,'Test stopped'); } catch {} }
+  for(const record of sockets.values()) { clearInterval(record.heartbeatTimer); try { record.ws.close(1000,'Test stopped'); } catch {} }
   finishIfStopped();
 };
 $('reset').onclick=()=>{
