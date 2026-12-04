@@ -42,23 +42,17 @@ Open <http://localhost:8080> and use `ws://localhost:8080/test-target/ws` plus `
 
 The validation workflow builds the application image and lints/renders the local chart. Pushing a tag like `v0.1.0` publishes the image to `ghcr.io/hpi-schul-cloud/websocket-tester:v0.1.0` and updates the `latest` tag. The chart itself is installed from this checkout; no chart repository or Pages setup is required.
 
-The current GHCR package is private. On each cluster, create a Kubernetes image pull secret using a token with `read:packages` (set these environment variables in your shell first):
+The GHCR package is public, so clusters can pull the image without credentials. Install the chart from this checkout:
 
 ```sh
 git clone git@github.com:hpi-schul-cloud/websocket-tester.git
 cd websocket-tester
 kubectl create namespace connection-tester
-kubectl create secret docker-registry ghcr-pull \
-  --namespace connection-tester \
-  --docker-server=ghcr.io \
-  --docker-username="$GHCR_USERNAME" \
-  --docker-password="$GHCR_READ_PACKAGES_TOKEN"
 helm upgrade --install connection-tester ./charts/connection-tester \
   --namespace connection-tester \
   --set image.repository=ghcr.io/hpi-schul-cloud/websocket-tester \
-  --set image.tag=v0.1.0 \
-  --set imagePullSecrets[0].name=ghcr-pull
+  --set image.tag=v0.1.0
 kubectl port-forward --namespace connection-tester svc/connection-tester-connection-tester 8080:80
 ```
 
-Open <http://localhost:8080>. If the package is made public later, omit the pull-secret setup and `imagePullSecrets` value. The publishing workflow requires Actions to be allowed to create packages in repository settings.
+Open <http://localhost:8080>. The publishing workflow requires Actions to be allowed to create packages in repository settings.
