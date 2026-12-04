@@ -1,6 +1,6 @@
 # WebSocket and HTTP connection tester
 
-A small browser dashboard whose backend pod makes paced HTTP GET and WebSocket attempts. Run one replica: run ownership and events are held in process memory, so scaling replicas would break command/event routing and could change the observed egress source IP.
+A small browser dashboard for paced HTTP GET and WebSocket attempts. Clicking **Start** opens the test connections directly from the browser, through the ingress and into the target service. This makes the WebSocket handshakes visible in the browser's Network tab. The HTTP checks also run in the browser; cross-origin HTTP targets must allow CORS.
 
 ## Local development
 
@@ -11,11 +11,11 @@ go mod download
 go run .
 ```
 
-Open <http://localhost:8080>. The app includes a controlled smoke-test target in the same process (HTTP at `http://localhost:8080/test-target/health`, WebSocket at `ws://localhost:8080/test-target/ws`). Select a low maximum and a delay of at least one second for a conservative check. These self-target URLs verify app behavior and stop handling; use your authorized external target to measure network or WAF limits.
+Open <http://localhost:8080>. The app includes a controlled smoke-test target in the same process (HTTP at `http://localhost:8080/test-target/health`, WebSocket at `ws://localhost:8080/test-target/ws`). The dashboard fills these same-origin targets automatically, using `wss://` when the page is served over HTTPS. Select a low maximum and a delay of at least one second for a conservative check. These self-target URLs verify app behavior and stop handling; use your authorized external target to measure network or WAF limits.
 
-The API starts a run with `POST /api/runs` and a JSON body containing a UUID `run_id` and `config` (`ws_url`, `max_connections`, `delay_ms`, `http_url`, `http_mode`, and `http_interval_ms`). Subscribe to `/api/runs/{id}/events` with Server-Sent Events, stop it with `POST /api/runs/{id}/stop`, or read current state with `GET /api/runs/{id}`. Limits are enforced by the server (1–500 sockets, 100–60000 ms pacing). Run IDs appear in every structured JSON log line. Target credentials are removed and sensitive query values are redacted in logs.
+When using the dashboard, select **WS** in DevTools Network to inspect each browser-to-ingress WebSocket connection. The app also retains a server-side run API for direct API clients; dashboard runs do not use it.
 
-HTTP checks run serially after each WebSocket creation attempt or on an independent interval. The service does not retry failed checks. Each run closes its own open WebSockets when stopped. Runs are in-memory and disappear after stop or process restart.
+HTTP checks run after each WebSocket attempt or on an independent interval. The dashboard retries WebSocket attempts at the configured delay until stopped, and closes open sockets when you stop the run.
 
 ## Container
 
