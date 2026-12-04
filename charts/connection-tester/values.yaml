@@ -1,0 +1,33 @@
+replicaCount: 1
+image:
+  repository: ghcr.io/hpi-schul-cloud/websocket-tester
+  tag: "v0.1.0"
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+service:
+  type: ClusterIP
+  port: 80
+  targetPort: 8080
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: connection-tester.local
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 500m
+    memory: 256Mi
+podAnnotations: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}
