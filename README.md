@@ -13,7 +13,7 @@ go run .
 
 Open <http://localhost:8080>. The app includes a controlled smoke-test target in the same process (HTTP at `http://localhost:8080/test-target/health`, WebSocket at `ws://localhost:8080/test-target/ws`). The dashboard fills these same-origin targets automatically, using `wss://` when the page is served over HTTPS. Select a low maximum and a delay of at least one second for a conservative check. These self-target URLs verify app behavior and stop handling; use your authorized external target to measure network or WAF limits.
 
-When using the dashboard, select **WS** in DevTools Network to inspect each browser-to-ingress WebSocket connection. The app also retains a server-side run API for direct API clients; dashboard runs do not use it.
+When using the dashboard, select **WS** in DevTools Network to inspect each browser-to-ingress WebSocket connection. Dashboard events are also sent to the same-origin `/api/client-events` endpoint and written as structured `browser_test_event` JSON log entries; target credentials are removed and sensitive query values are redacted. The app also retains a server-side run API for direct API clients; dashboard runs do not use it.
 
 HTTP checks run after each WebSocket attempt or on an independent interval. The dashboard retries WebSocket attempts at the configured delay until stopped, and closes open sockets when you stop the run.
 
