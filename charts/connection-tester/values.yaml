@@ -2,7 +2,7 @@ replicaCount: 1
 basePath: ""
 image:
   repository: ghcr.io/hpi-schul-cloud/websocket-tester
-  tag: "v0.1.0"
+  tag: "v0.1.6"
   pullPolicy: IfNotPresent
 imagePullSecrets: []
 nameOverride: ""
@@ -21,6 +21,9 @@ ingress:
         - path: /
           pathType: Prefix
   tls: []
+networkPolicy:
+  enabled: true
+  ingressControllerNamespace: ingress-controller
 resources:
   requests:
     cpu: 50m

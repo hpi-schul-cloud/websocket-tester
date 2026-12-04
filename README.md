@@ -13,7 +13,7 @@ go run .
 
 Open <http://localhost:8080>. The app includes a controlled smoke-test target in the same process (HTTP at `http://localhost:8080/test-target/health`, WebSocket at `ws://localhost:8080/test-target/ws`). The dashboard fills these same-origin targets automatically, using `wss://` when the page is served over HTTPS. The default 25-second application heartbeat is answered by this self-test target; set the heartbeat interval to `0` for targets that do not support the matching JSON ping/pong messages. Select a low maximum and a delay of at least one second for a conservative check. These self-target URLs verify app behavior and stop handling; use your authorized external target to measure network or WAF limits.
 
-The chart supports mounting the app below a URL prefix with `basePath`. It strips that prefix before routing requests and the dashboard automatically uses it for the HTTP, WebSocket, and event-log URLs.
+The chart supports mounting the app below a URL prefix with `basePath`. It strips that prefix before routing requests and the dashboard automatically uses it for the HTTP, WebSocket, and event-log URLs. The chart also creates an ingress NetworkPolicy by default, allowing connections to the app port from the `ingress-controller` namespace. Set `networkPolicy.ingressControllerNamespace` if your controller uses another namespace, or `networkPolicy.enabled=false` if network policy management is handled elsewhere.
 
 When using the dashboard, select **WS** in DevTools Network to inspect each browser-to-ingress WebSocket connection. Dashboard events are also sent to the same-origin `/api/client-events` endpoint under the configured base path and written as structured `browser_test_event` JSON log entries; target credentials are removed and sensitive query values are redacted. The app also retains a server-side run API for direct API clients; dashboard runs do not use it.
 
@@ -53,7 +53,7 @@ kubectl create namespace connection-tester
 helm upgrade --install connection-tester ./charts/connection-tester \
   --namespace connection-tester \
   --set image.repository=ghcr.io/hpi-schul-cloud/websocket-tester \
-  --set image.tag=v0.1.0
+  --set image.tag=v0.1.6
 kubectl port-forward --namespace connection-tester svc/connection-tester-connection-tester 8080:80
 ```
 
