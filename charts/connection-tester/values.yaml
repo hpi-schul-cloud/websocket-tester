@@ -1,4 +1,5 @@
 replicaCount: 1
+basePath: ""
 image:
   repository: ghcr.io/hpi-schul-cloud/websocket-tester
   tag: "v0.1.0"
